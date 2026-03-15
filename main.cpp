@@ -18,7 +18,6 @@ using namespace std;
 struct process_item
 {
     id_t id;
-    string title;
     id_t parent;
     int depth;
 };
@@ -139,7 +138,12 @@ bool parse(GumboNode *node, id_t parent_id, graph &g, stack<string> &children_li
         {
             std::string href = attr->value;
 
-            children_links.push(href);
+            // verif démare pas par # ou http
+
+            if (!href.empty() && href[0] != '#' && href.find("http") != 0)
+            {
+                children_links.push(href);
+            }
         }
     }
 
@@ -169,16 +173,21 @@ int main(int argc, char **argv)
     }
 
     graph g;
+    unordered_map<string, id_t> title_cache;
+    title_cache.reserve(50000);
+    g.adj.reserve(10000);
+    g.seen.reserve(10000);
+    g.humans.reserve(5000);
 
     zim::Archive archive("wiki.zim");
 
-    auto entry = archive.getEntryByTitle("David C. Cassidy");
+    auto entry = archive.getEntryByTitle("Freddie Mercury");
     while (entry.isRedirect())
         entry = entry.getRedirectEntry();
 
     zim::Item item = entry.getItem();
 
-    g.to_process.push({item.getIndex(), item.getTitle(), 0, 0});
+    g.to_process.push({item.getIndex(), 0, 0});
 
     int iter_idx = 0;
     do
@@ -198,9 +207,10 @@ int main(int argc, char **argv)
             continue;
         }
 
-        entry = archive.getEntryByTitle(current_process.title);
+        auto entry = archive.getEntryByPath(current_process.id);
         while (entry.isRedirect())
             entry = entry.getRedirectEntry();
+        auto item = entry.getItem();
 
         item = entry.getItem();
 
@@ -229,8 +239,13 @@ int main(int argc, char **argv)
                     while (entry_child.isRedirect())
                         entry_child = entry_child.getRedirectEntry();
 
-                    if (current_process.depth < max_depth) // Limite la profondeur de recherche pour éviter une explosion combinatoire
-                        g.to_process.push({entry_child.getIndex(), link, current_process.id, current_process.depth + 1});
+                    id_t child_id = entry_child.getIndex();
+
+                    if (current_process.depth < max_depth &&
+                        g.seen.find(child_id) == g.seen.end())
+                    {
+                        g.to_process.push({child_id, current_process.id, current_process.depth + 1});
+                    }
                 }
             }
         }
